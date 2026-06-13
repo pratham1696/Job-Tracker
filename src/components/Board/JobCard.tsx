@@ -166,7 +166,12 @@ export function JobCard({
                     Move to →
                   </button>
                   <div className="absolute left-full top-0 hidden w-36 rounded-input border border-gray-200 bg-white py-1 shadow-lg group-hover/move:block dark:border-white/10 dark:bg-[#13151C]">
-                    {COLUMNS.filter((c) => c.key !== job.status).map((col) => (
+                    {COLUMNS.filter((c) => {
+                      if (c.key === job.status) return false;
+                      // From 'applied', user can only move to 'offer' or 'rejected'
+                      if (job.status === 'applied') return c.key === 'offer' || c.key === 'rejected';
+                      return true;
+                    }).map((col) => (
                       <button
                         key={col.key}
                         type="button"
@@ -216,7 +221,13 @@ export function JobCard({
             </button>
             {statusOpen && (
               <div className="absolute left-0 top-full z-50 mt-1 w-36 rounded-input border border-gray-200 bg-white py-1 shadow-lg dark:border-white/10 dark:bg-[#13151C]">
-                {COLUMNS.map((col) => (
+                {COLUMNS.filter((col) => {
+                  // From 'applied', only allow moving to 'offer' or 'rejected'
+                  if (job.status === 'applied' && col.key !== 'applied') {
+                    return col.key === 'offer' || col.key === 'rejected';
+                  }
+                  return true;
+                }).map((col) => (
                   <button
                     key={col.key}
                     type="button"

@@ -268,11 +268,37 @@ export default function App() {
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      const fileName = file.name.toLowerCase();
+      const isPdf = fileName.endsWith('.pdf') || file.type === 'application/pdf';
+      const isWord =
+        fileName.endsWith('.doc') ||
+        fileName.endsWith('.docx') ||
+        file.type === 'application/msword' ||
+        file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
       try {
-        const content = await file.text();
-        const parsed = parseImportFile(content);
-        setPendingImportJobs(parsed);
-        setImportDialogOpen(true);
+        if (isPdf || isWord) {
+          // For PDF/Word files, attempt to read as text and extract embedded JSON.
+          // This supports the use-case of a JSON export saved with a .pdf/.docx extension,
+          // or a Word/PDF document whose body contains a valid JSON payload.
+          const content = await file.text();
+          // Try to find a JSON object or array within the file text
+          const jsonMatch = content.match(/(\{[\s\S]*\}|\[[\s\S]*\])/m);
+          if (!jsonMatch) {
+            throw new Error(
+              `Could not extract job data from this ${isPdf ? 'PDF' : 'Word'} file.\n\nPlease use a JSON export file (.json) from Job Tracker, or ensure your document contains valid JSON job data.`
+            );
+          }
+          const parsed = parseImportFile(jsonMatch[0]);
+          setPendingImportJobs(parsed);
+          setImportDialogOpen(true);
+        } else {
+          // Default: treat as JSON
+          const content = await file.text();
+          const parsed = parseImportFile(content);
+          setPendingImportJobs(parsed);
+          setImportDialogOpen(true);
+        }
       } catch (err) {
         window.alert(err instanceof Error ? err.message : 'Import failed');
       }
@@ -421,7 +447,7 @@ export default function App() {
       <input
         ref={importFileRef}
         type="file"
-        accept=".json,application/json"
+        accept=".json,application/json,.pdf,application/pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         className="hidden"
         aria-hidden="true"
         onChange={handleImportFile}

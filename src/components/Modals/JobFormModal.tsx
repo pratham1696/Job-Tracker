@@ -47,7 +47,7 @@ export function JobFormModal({
   onSave,
 }: JobFormModalProps) {
   const [form, setForm] = useState<JobFormData>(EMPTY_FORM);
-  const [errors, setErrors] = useState<{ company?: string; role?: string }>({});
+  const [errors, setErrors] = useState<{ company?: string; role?: string; dateApplied?: string }>({});
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<FormTab>('details');
   const [showResumeSuggestions, setShowResumeSuggestions] = useState(false);
@@ -78,7 +78,14 @@ export function JobFormModal({
           applicationScore: job.applicationScore ?? 0,
         });
       } else {
-        setForm({ ...EMPTY_FORM, dateApplied: todayISO(), status: defaultStatus });
+        // For wishlist, don't pre-fill dateApplied (it's optional).
+        // For other statuses, pre-fill with today.
+        const isWishlist = defaultStatus === 'wishlist';
+        setForm({
+          ...EMPTY_FORM,
+          dateApplied: isWishlist ? '' : todayISO(),
+          status: defaultStatus,
+        });
       }
       setErrors({});
       setTab('details');
@@ -126,8 +133,17 @@ export function JobFormModal({
   const updateField = useCallback(
     <K extends keyof JobFormData>(key: K, value: JobFormData[K]) => {
       setForm((prev) => ({ ...prev, [key]: value }));
-      if (key === 'company' || key === 'role') {
+      if (key === 'company' || key === 'role' || key === 'dateApplied') {
         setErrors((prev) => ({ ...prev, [key]: undefined }));
+      }
+      // When status changes away from wishlist, auto-fill dateApplied if empty
+      if (key === 'status' && value !== 'wishlist') {
+        setForm((prev) => ({
+          ...prev,
+          [key]: value,
+          dateApplied: prev.dateApplied || todayISO(),
+        }));
+        return;
       }
     },
     []
@@ -135,9 +151,13 @@ export function JobFormModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newErrors: { company?: string; role?: string } = {};
+    const newErrors: { company?: string; role?: string; dateApplied?: string } = {};
     if (!form.company.trim()) newErrors.company = 'Company is required';
     if (!form.role.trim()) newErrors.role = 'Role is required';
+    // dateApplied is mandatory for any status other than wishlist
+    if (form.status !== 'wishlist' && !form.dateApplied) {
+      newErrors.dateApplied = 'Date Applied is required for this status';
+    }
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
@@ -289,13 +309,22 @@ export function JobFormModal({
                 </Field>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Date Applied">
+                  <Field
+                    label="Date Applied"
+                    required={form.status !== 'wishlist'}
+                    error={errors.dateApplied}
+                  >
                     <input
                       type="date"
                       value={form.dateApplied}
                       onChange={(e) => updateField('dateApplied', e.target.value)}
-                      className={inputClass()}
+                      className={inputClass(errors.dateApplied)}
+                      aria-invalid={!!errors.dateApplied}
+                      placeholder={form.status === 'wishlist' ? 'Optional' : ''}
                     />
+                    {form.status === 'wishlist' && (
+                      <p className="mt-1 text-xs text-gray-400">Optional for Wishlist</p>
+                    )}
                   </Field>
                   <Field label="Next Follow-up">
                     <input
@@ -380,12 +409,23 @@ export function JobFormModal({
                     onChange={(e) => updateField('status', e.target.value as JobStatus)}
                     className={inputClass()}
                   >
-                    {COLUMNS.map((col) => (
+                    {COLUMNS.filter((col) => {
+                      // If editing an existing 'applied' job, restrict to offer/rejected only
+                      if (job && job.status === 'applied') {
+                        return col.key === 'applied' || col.key === 'offer' || col.key === 'rejected';
+                      }
+                      return true;
+                    }).map((col) => (
                       <option key={col.key} value={col.key}>
                         {STATUS_LABELS[col.key]}
                       </option>
                     ))}
                   </select>
+                  {job && job.status === 'applied' && (
+                    <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                      Applied jobs can only move to Offer or Rejected
+                    </p>
+                  )}
                 </Field>
 
                 <Field label="Notes">
